@@ -62,8 +62,9 @@ const int PWMLightChannel = 3;
 #define HREF_GPIO_NUM     23
 #define PCLK_GPIO_NUM     22
 
-const char* ssid     = "LandSpy Gaurd";
-const char* password = "12345678";
+// Set these locally before uploading. Do not commit real credentials.
+const char* ssid     = "LandSpy-Rover";
+const char* password = "CHANGE_THIS_AP_PASSWORD";
 
 AsyncWebServer server(80);
 AsyncWebSocket wsCamera("/Camera");
