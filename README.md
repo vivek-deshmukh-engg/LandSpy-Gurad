@@ -1,147 +1,115 @@
-# LandSpy Guard
-## Multi-Sensor IoT Landmine-Indication and Remote Surveillance Robot
+# LandSpy Guard — Remote Inspection Rover Prototype
 
-> **Project status:** Prototype / academic engineering project. The repository contains separate ESP32 firmware sketches for GPS-based location display, ESP32-CAM remote rover control, and pan/tilt camera control. These sketches are not yet demonstrated as one integrated firmware build. AI-based landmine classification is a proposed extension, not a capability established by the current source code.
+LandSpy Guard is an academic ESP32 / ESP32-CAM rover prototype with separate sketches for a digital sensor-input/GPS status page, camera streaming with rover controls, and camera pan/tilt control.
 
-## 1. Overview
+> **Implementation status:** The repository contains three separate Arduino sketches. The GPS/status sketch logs rising-edge sensor-input events only when a recent GPS fix is available. The camera sketches provide local Wi-Fi camera streaming and browser-based rover controls. The sketches are not one integrated firmware build. No AI landmine classifier, explosive-detection validation, field trial or safety certification is present.
 
-LandSpy Guard is a remotely operated robotic prototype intended to support stand-off inspection of potentially hazardous ground areas. Its documented software components combine a digital detection input and GPS reporting with a camera-equipped rover that can be controlled over a local Wi-Fi access point.
+## 1. Project objectives
 
-The goal is to let an operator observe the rover remotely, control its movement, and associate a detection signal with GPS coordinates. This prototype is for educational research and must not be used to locate, approach, handle, or verify real explosive devices.
+- Provide a remotely operated camera rover for educational stand-off observation.
+- Display a digital sensor input state and GPS telemetry on a local web page.
+- Associate a rising-edge sensor-input event with a recent GPS position when available.
+- Stream ESP32-CAM images to a browser over WebSocket.
+- Provide basic motor, speed and illumination controls.
+- Add pan/tilt camera positioning in the separate servo sketch.
 
-## 2. Repository implementation at a glance
+**Safety boundary:** A digital sensor input or metal-sensor indication is not proof of a landmine, and absence of an indication is not proof that an area is safe. Never use this academic prototype to approach, touch, excavate, move or attempt to neutralize suspected explosive devices. Real-world hazards must be handled by qualified professionals and relevant authorities.
 
-| Firmware file | What the current source implements |
-|---|---|
-| `Landmine.ino` | ESP32 Wi-Fi web server, digital detection input on GPIO 13, NEO-style serial GPS parsing with TinyGPS++, coordinates/speed/satellite/course display, and a detection-history list |
-| `CameraWebServer.ino` | ESP32-CAM camera stream over WebSocket, Wi-Fi soft access point, web-based rover direction controls, PWM speed and light controls |
-| `Pan_tilt_servo_motor.ino` | Camera stream and rover controls plus two servo controls for pan and tilt |
+## 2. Source files
 
-These are separate sketches with different pin assignments and network settings. Select and test the appropriate sketch for the actual board and wiring; do not assume all three can be uploaded together or run simultaneously on one board.
-
-## 3. Objectives
-
-- Develop a remotely operated inspection rover prototype.
-- Display GPS coordinates and basic GPS telemetry on a local web page.
-- Display a digital detection input state and record reported coordinates in a session history.
-- Stream camera frames to a browser over a local Wi-Fi network.
-- Provide remote movement, speed, illumination, and (in the pan/tilt sketch) camera-angle controls.
-- Establish a foundation for future multi-sensor integration and data logging.
-
-## 4. System architecture
-
-### A. GPS and detection-input sketch
-
-```text
-Digital detection signal (GPIO 13) ─┐
-                                    ├─> ESP32 + application logic
-GPS receiver (UART: RX 4, TX 5) ────┘             |
-                                                  v
-                                      Local Wi-Fi web server
-                                                  |
-                                                  v
-                                  Browser: status + GPS coordinates
-                                  + Google Maps link + event history
-```
-
-The code reads a digital input on GPIO 13 and parses serial GPS data using TinyGPS++. When the input is HIGH, it adds the current coordinates to the in-memory detection history. GPS values are only meaningful when the receiver reports a valid fix.
-
-### B. Camera rover sketch
-
-```text
-Browser controls ── WebSocket (/CarInput) ──> ESP32-CAM
-                                                |
-Camera sensor ──> frame capture ── WebSocket (/Camera)
-                                                |
-                                      Motor driver + motors
-                                      LED / illumination output
-```
-
-The ESP32-CAM hosts a Wi-Fi access point and serves a browser interface. WebSocket messages carry movement, speed, and light commands. Camera frames are sent to the connected browser client.
-
-### C. Pan/tilt extension
-
-The pan/tilt sketch adds two servo outputs controlled by browser sliders. The source assigns GPIO 14 to pan and GPIO 15 to tilt. Verify board pin availability and wiring against the exact ESP32-CAM module before powering the servos.
-
-## 5. Hardware mentioned in project discussions
-
-The following components have been discussed for the broader prototype. Their presence is **not confirmed in every checked-in sketch**.
-
-| Component | Intended role | Evidence / status |
+| Sketch | Functionality | Main libraries |
 |---|---|---|
-| ESP32 / ESP32-CAM | Main controller and camera-enabled rover controller | Present in source |
-| GPS receiver (NEO-7M discussed) | Position reporting | GPS UART code present in `Landmine.ino`; exact receiver model must be confirmed |
-| Digital metal-detection output / A88 coil discussed | Detection indication | Firmware reads GPIO 13; exact sensor interface and calibration are not documented |
-| L298N and DC motors | Rover drive | Motor-control code present; confirm exact driver wiring |
-| Pan/tilt servos | Camera positioning | Servo code present in `Pan_tilt_servo_motor.ino` |
-| DHT11 | Temperature / humidity | Discussed, not present in checked-in sketches reviewed |
-| MQ-5 | Gas sensing | Discussed, not present in checked-in sketches reviewed |
-| ESP8266 | Additional connectivity / sensing node | Discussed; integration not established |
+| [Landmine.ino](./Landmine.ino) | GPIO13 sensor input, GPS parsing, recent-fix validation, rising-edge event history, HTTP status page | ESP32 Wi-Fi/WebServer, TinyGPS++ |
+| [CameraWebServer.ino](./CameraWebServer.ino) | ESP32-CAM stream, local access point, browser motor/speed/light controls | ESP32 camera, AsyncTCP, ESPAsyncWebServer |
+| [Pan_tilt_servo_motor.ino](./Pan_tilt_servo_motor.ino) | Camera rover controls plus pan/tilt servos | Above libraries plus ESP32Servo |
 
-Do not infer sensor readings from the project title. Add a sensor to the implemented hardware list only after its wiring, firmware, and test evidence are available.
+These sketches have different board assumptions and pin assignments. Open and upload only one sketch at a time to the board matching its wiring. Do not combine them into a single firmware image without a deliberate integration and pin-conflict review.
 
-## 6. Software and libraries
+## 3. Current GPS and sensor-input behavior
 
-- Arduino IDE / Arduino framework
-- ESP32 board support package
-- TinyGPS++ (GPS parsing in `Landmine.ino`)
-- ESPAsyncWebServer and AsyncTCP (camera rover sketches)
-- ESP32 camera driver (`esp_camera.h`)
-- ESP32Servo (pan/tilt sketch)
-- HTML, CSS, JavaScript and browser WebSocket API
+The GPS sketch uses:
+- Detection input: GPIO13.
+- GPS UART RX: GPIO4.
+- GPS UART TX: GPIO5.
+- GPS baud rate: 9600.
+- Recent GPS fix requirement: location valid and younger than 5 seconds.
 
-Library versions and the exact ESP32 board profile should be recorded after a successful local build.
+A new event is recorded only on the inactive-to-active transition of the digital input. If the input activates without a recent GPS fix, the firmware prints a message and does not create a location record. The event history is held in RAM and retains at most the 10 most recent entries.
 
-## 7. Setup and usage
+The firmware labels this signal as a **sensor input event**. It does not infer or certify the presence of a mine or explosive device.
+
+## 4. Camera rover architecture
+
+```text
+Browser controls
+   | WebSocket /CarInput
+   v
+ESP32-CAM ----> Motor driver ----> DC motors
+   |
+   +---- Camera capture
+           | WebSocket /Camera
+           v
+        Browser image view
+```
+
+The camera sketches create a local Wi-Fi access point. The browser connects to the ESP32-CAM host and exchanges control messages and JPEG frames. The pan/tilt sketch adds servo commands through the same control WebSocket.
+
+## 5. Wi-Fi credential setup
+
+Before uploading any sketch, replace these example values locally:
+- `WIFI_SSID` / `WIFI_PASSWORD` in `Landmine.ino`.
+- `AP_SSID` / `AP_PASSWORD` in the camera sketches (currently named `ssid` and `password`).
+
+Do not commit real credentials. Earlier repository revisions contained hard-coded Wi-Fi values. If any of those values were real or reused elsewhere, change them; removing them from the latest files does not erase them from Git history.
+
+## 6. Build and upload
+
+### Landmine.ino
 
 1. Install Arduino IDE and the ESP32 board package.
-2. Install the libraries required by the selected sketch.
-3. Open only the sketch matching the hardware configuration.
-4. Verify the board model, camera pin map, UART pins, motor-driver pins, servo pins, and power supply.
-5. Replace all example Wi-Fi credentials in the source with your own local credentials. Never commit real passwords.
-6. Compile and upload to the correct board.
-7. Open the Serial Monitor at the baud rate configured by the sketch.
-8. Connect a phone or computer to the rover's Wi-Fi access point (for the camera sketches), then open the IP address printed in the Serial Monitor.
-9. For the GPS sketch, connect to the configured Wi-Fi network and open the ESP32's assigned IP address.
-10. Test each subsystem independently on a safe bench setup before any rover movement.
+2. Install TinyGPS++.
+3. Open `Landmine.ino`.
+4. Select the correct ESP32 board and serial port.
+5. Confirm GPIO13 sensor output wiring and GPS UART wiring.
+6. Set Wi-Fi credentials locally, compile and upload.
+7. Open Serial Monitor at 115200 baud and use the printed IP address.
 
-## 8. Current limitations and engineering notes
+### CameraWebServer.ino
 
-- The checked-in sketches are separate examples, not a single integrated multi-sensor application.
-- The detection input is a digital GPIO state. The repository does not contain a validated landmine-classification algorithm or AI model.
-- The GPS sketch does not check for a valid GPS fix before appending a detection event; stale or default coordinates may therefore be displayed.
-- Detection history is stored in RAM and is lost on reset. A continuously HIGH input may append repeated entries on successive loop iterations.
-- Temperature/humidity and gas sensing are not implemented in the checked-in sketches reviewed.
-- The camera rover uses local Wi-Fi; range and reliability depend on the environment and power supply.
-- Motor and servo GPIO assignments must be checked for conflicts with the specific ESP32-CAM board variant.
-- The source contains example Wi-Fi credentials. Replace them before use and remove any credentials from public commits.
-- No safety certification, explosive-detection validation, field reliability testing, or military qualification is claimed.
+1. Use a supported ESP32-CAM board profile matching the camera pin map in the sketch.
+2. Install ESPAsyncWebServer and its AsyncTCP dependency compatible with your ESP32 core version.
+3. Configure local access-point credentials.
+4. Verify the motor driver, motor supply, common ground and all GPIO assignments before powering motors.
+5. Compile and upload; connect to the access point and open the printed AP IP address.
 
-## 9. Future work
+### Pan_tilt_servo_motor.ino
 
-- Integrate the GPS, detection interface, camera, drive control, and environmental sensors into a documented system architecture.
-- Add edge-triggered detection events, GPS-fix validation, timestamps, and persistent event logging.
-- Define and validate the metal-sensor signal-conditioning and calibration procedure.
-- Add a secure authenticated control interface and configurable network credentials.
-- Add a tested data pipeline before describing any feature as AI-enabled.
-- Evaluate false positives, repeatability, GPS error, camera latency, communication range, and battery endurance under controlled, safe conditions.
-- Add verified circuit diagrams, wiring tables, photographs, and demonstration results.
+Follow the camera setup above and additionally install ESP32Servo. Confirm that the selected ESP32-CAM board exposes the configured servo pins and that servo power is supplied separately with a suitable common ground.
 
-## 10. Safety
+Library versions and board revisions must be recorded after a successful build. This repository does not currently claim that all three sketches compile against one common ESP32 core/library version.
 
-This is an academic prototype only. A metal-sensor indication is not proof of a landmine, and absence of an indication is not proof that an area is safe. Never use this project to approach, excavate, touch, move, or attempt to neutralize suspected explosive devices. Real-world hazards must be handled by qualified explosive-ordnance professionals and relevant authorities.
+## 7. Known limitations
 
-## 11. Project files
+- The three sketches are separate examples, not a unified multi-sensor application.
+- No AI model or validated landmine-detection algorithm is included.
+- The GPS sketch stores events in RAM; history is lost on reset.
+- GPS location is unavailable until the receiver obtains a valid recent fix.
+- The digital sensor input requires an electrically compatible output and a defined idle state; verify the exact sensor interface before connecting it.
+- Camera rover range and reliability depend on Wi-Fi conditions, power quality and antenna placement.
+- Motor/servo pin assignments, PWM channels and camera pin maps are board-specific and must be checked against the exact module.
+- The camera web interface is a local prototype and does not implement production authentication or encrypted transport.
+- No explosive-detection accuracy, operational field performance or safety certification is claimed.
 
-- [Landmine.ino](./Landmine.ino)
-- [CameraWebServer.ino](./CameraWebServer.ino)
-- [Pan_tilt_servo_motor.ino](./Pan_tilt_servo_motor.ino)
+## 8. Next engineering work
 
-## 12. Author
+1. Confirm exact ESP32-CAM board revision, motor driver, motors, sensor interface and GPS breakout.
+2. Create a single verified wiring diagram for each sketch separately.
+3. Compile each sketch with pinned board-core and library versions.
+4. Test GPS fix loss, switch bounce, event history limit and Wi-Fi loss on a bench.
+5. Add authenticated control and a command timeout that stops motors if the control link is lost.
+6. Integrate sensors only after each module has independent test evidence.
+7. Keep any AI research separate until there is a defined, safe dataset and reproducible evaluation protocol.
 
-**Vivek Deshmukh**  
-Electronics and Telecommunication Engineering
+## Author
 
----
-
-*Documentation reflects the source files currently present in this repository and prior project discussions. Update the implementation status when integrated hardware tests and evidence are available.*
+**Vivek Deshmukh** · Electronics and Telecommunication Engineering
